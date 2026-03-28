@@ -28,10 +28,13 @@ let package = Package(
             dependencies: [
                 .product(name: "FluentSQLiteDriver", package: "fluent-sqlite-driver"),
                 .product(name: "FluentKit", package: "fluent-kit"),
-            ]),
+            ],
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
         .testTarget(
             name: "WoodpeckerTests",
-            dependencies: ["Woodpecker"]
+            dependencies: ["Woodpecker"],
+            swiftSettings: [.swiftLanguageMode(.v6)]
         ),
     ]
 )
