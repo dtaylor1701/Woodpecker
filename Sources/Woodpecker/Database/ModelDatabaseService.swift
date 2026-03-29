@@ -7,7 +7,7 @@ where Model.StorageModel: DatabaseModel, Model.StorageModel.AppModel == Model {
 
   public var database: Database {
     get async {
-      await databaseManager.database
+      await databaseManager.database()
     }
   }
 

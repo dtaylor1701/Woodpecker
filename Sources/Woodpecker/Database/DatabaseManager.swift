@@ -21,7 +21,7 @@ public actor DatabaseManager {
       on: eventLoop)
   }
 
-  public var database: Database {
+  public func database() -> Database {
     guard let eventLoop = eventLoopGroup?.next() else {
       fatalError("DatabaseManager not setup. Call `start` before using.")
     }
