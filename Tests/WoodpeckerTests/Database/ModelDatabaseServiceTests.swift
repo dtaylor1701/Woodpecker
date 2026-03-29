@@ -9,7 +9,7 @@ final class ModelDatabaseServiceTests {
 
   var database: Database {
     get async {
-      await databaseManager.database
+      await databaseManager.database()
     }
   }
 

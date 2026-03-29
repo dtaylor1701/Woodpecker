@@ -39,7 +39,7 @@ final class DatabaseManagerTests {
 
     var database: Database {
         get async {
-            await databaseManager.database
+            await databaseManager.database()
         }
     }
 
