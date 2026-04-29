@@ -6,7 +6,7 @@ public struct StorableID: Hashable, Sendable, Codable {
   public let value: UUID
 
   /// The stored state of the model associated with this identifier.
-  public var stored: Bool
+  public private(set) var stored: Bool
 
   private init(value: UUID, stored: Bool) {
     self.value = value

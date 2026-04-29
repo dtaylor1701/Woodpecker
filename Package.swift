@@ -13,7 +13,10 @@ let package = Package(
         // Products define the executables and libraries a package produces, making them visible to other packages.
         .library(
             name: "Woodpecker",
-            targets: ["Woodpecker"])
+            targets: ["Woodpecker"]),
+        .library(
+            name: "WoodpeckerTesting",
+            targets: ["WoodpeckerTesting"])
     ],
     dependencies: [
         .package(url: "https://github.com/vapor/fluent-sqlite-driver.git", from: "4.0.0"),
@@ -31,9 +34,18 @@ let package = Package(
             ],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
+        .target(
+            name: "WoodpeckerTesting",
+            dependencies: [
+                "Woodpecker",
+                .product(name: "FluentSQLiteDriver", package: "fluent-sqlite-driver"),
+                .product(name: "FluentKit", package: "fluent-kit"),
+            ],
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
         .testTarget(
             name: "WoodpeckerTests",
-            dependencies: ["Woodpecker"],
+            dependencies: ["Woodpecker", "WoodpeckerTesting"],
             swiftSettings: [.swiftLanguageMode(.v6)]
         ),
     ]

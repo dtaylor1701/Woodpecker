@@ -52,6 +52,8 @@ public actor DatabaseManager {
 
   /// Starts the database manager and all of its dependencies. Must be called before use.
   public func start() async throws {
+    guard databases == nil else { return }
+    
     // Priority passed explicitly to prevent thread sanitizer warning.
     // EventLoopGroup's init uses a dispatch queue with the default priority.
     await Task(priority: .medium) {

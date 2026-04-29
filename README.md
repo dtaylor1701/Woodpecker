@@ -96,3 +96,7 @@ let users = try await userService.all()
 - [FluentSQLiteDriver](https://github.com/vapor/fluent-sqlite-driver): 4.0.0+
 - **Platforms**: iOS 17.0+, macOS 13.0+
 - **Swift**: 6.0+
+
+## Data Migration & Schema Evolution
+
+Properly handling database schema changes and legacy upgrades is critical when using Woodpecker in production. We highly recommend reading our comprehensive [Migration & Schema Evolution Guide](MIGRATION.md) to learn about avoiding "Schema Drift" and using `UpgradeTester` to guarantee safe App Store updates.
