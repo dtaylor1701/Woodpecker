@@ -74,6 +74,8 @@ let dbManager = DatabaseManager()
 try await dbManager.setup(models: [UserDatabaseModel.self])
 ```
 
+In debug builds `DatabaseManager` logs every query at `.trace`. Command-line tools, whose output is often parsed, should pass a quieter level: `DatabaseManager(configuration: config, logLevel: .warning)`.
+
 ### 3. Create a Synced Service
 Combine a remote API service and a local database service.
 

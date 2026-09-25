@@ -33,11 +33,18 @@ public actor DatabaseManager {
     return database
   }
 
-  public init(configuration: SQLiteConfiguration = .defaultConfiguration()) {
+  /// - Parameters:
+  ///   - configuration: Where the SQLite database lives.
+  ///   - logLevel: The level for database and migration logs. Defaults to `.trace` in debug
+  ///     builds, which logs every query; command-line tools should pass a quieter level.
+  public init(configuration: SQLiteConfiguration = .defaultConfiguration(), logLevel: Logger.Level? = nil) {
     self.configuration = configuration
     #if DEBUG
       logger.logLevel = .trace
     #endif
+    if let logLevel {
+      logger.logLevel = logLevel
+    }
   }
 
   deinit {
