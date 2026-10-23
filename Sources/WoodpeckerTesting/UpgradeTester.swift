@@ -26,9 +26,7 @@ public struct UpgradeTester {
         
         let db = await dbManager.database()
         try await seedData(db)
-        
-        // Wait briefly to ensure file handles are released if any other async cleanup happens.
-        // Woodpecker's DatabaseManager handles graceful shutdown on deinit.
+        await dbManager.shutdown()
     }
     
     /// Simulates the user downloading the update and upgrading their local database.

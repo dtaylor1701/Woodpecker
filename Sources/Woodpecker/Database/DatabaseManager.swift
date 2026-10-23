@@ -47,11 +47,39 @@ public actor DatabaseManager {
     }
   }
 
+  /// Only starts shutting down. Waiting here would block whichever thread releases the manager,
+  /// often a Swift concurrency thread, and NIO finishes its shutdown on `DispatchQueue.global()`,
+  /// which a loaded process can starve: a blocking deinit can then hang forever. Call `shutdown()`
+  /// to wait for it.
   deinit {
+    let (databases, threadPool, eventLoopGroup, logger) = (databases, threadPool, eventLoopGroup, logger)
+    guard databases != nil || threadPool != nil || eventLoopGroup != nil else { return }
+    Task.detached {
+      await Self.shutDown(databases: databases, threadPool: threadPool, eventLoopGroup: eventLoopGroup, logger: logger)
+    }
+  }
+
+  /// Closes the database and stops the manager's threads, returning once they have stopped.
+  /// Calling it again does nothing; calling `start` afterwards starts the manager again.
+  public func shutdown() async {
+    let (databases, threadPool, eventLoopGroup) = (databases, threadPool, eventLoopGroup)
+    self.databases = nil
+    self.threadPool = nil
+    self.eventLoopGroup = nil
+    await Self.shutDown(databases: databases, threadPool: threadPool, eventLoopGroup: eventLoopGroup, logger: logger)
+  }
+
+  private static func shutDown(
+    databases: Databases?, threadPool: NIOThreadPool?, eventLoopGroup: EventLoopGroup?, logger: Logger
+  ) async {
+    await databases?.shutdownAsync()
     do {
-      databases?.shutdown()
-      try threadPool?.syncShutdownGracefully()
-      try eventLoopGroup?.syncShutdownGracefully()
+      try await threadPool?.shutdownGracefully()
+    } catch {
+      logger.log(level: .error, "\(error.localizedDescription)")
+    }
+    do {
+      try await eventLoopGroup?.shutdownGracefully()
     } catch {
       logger.log(level: .error, "\(error.localizedDescription)")
     }
