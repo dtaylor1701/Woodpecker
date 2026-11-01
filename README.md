@@ -13,6 +13,8 @@ Woodpecker is a lightweight and flexible Swift framework designed to bridge the 
 ## Components
 
 ### Core Protocols
+These live in the Fluent-free `WoodpeckerCore` product, which also supports watchOS. `Woodpecker` re-exports it, so `import Woodpecker` still sees them. Depend on `WoodpeckerCore` alone when you only need the storable types (for example a JSON file store or a watchOS target) and don't want SQLite.
+
 - `Storable`: The base protocol for any model that needs to be persisted. It maps application models to their underlying storage representations.
 - `ModelServicing`: Defines the standard CRUD operations (Add, Update, Delete, Find, All) for interacting with models.
 - `SyncedServicing`: Extends model services with synchronization capabilities (`sync`, `populate`, `clear`).

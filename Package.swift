@@ -8,12 +8,18 @@ let package = Package(
     platforms: [
         .macOS(.v13),
         .iOS(.v17),
+        // Only WoodpeckerCore is meant for watchOS; the Fluent-backed targets are untested there.
+        .watchOS(.v10),
     ],
     products: [
         // Products define the executables and libraries a package produces, making them visible to other packages.
         .library(
             name: "Woodpecker",
             targets: ["Woodpecker"]),
+        // Fluent-free storable types, safe for watchOS and lightweight file-backed stores.
+        .library(
+            name: "WoodpeckerCore",
+            targets: ["WoodpeckerCore"]),
         .library(
             name: "WoodpeckerTesting",
             targets: ["WoodpeckerTesting"])
@@ -27,8 +33,13 @@ let package = Package(
         // Targets are the basic building blocks of a package, defining a module or a test suite.
         // Targets can depend on other targets in this package and products from dependencies.
         .target(
+            name: "WoodpeckerCore",
+            swiftSettings: [.swiftLanguageMode(.v6)]
+        ),
+        .target(
             name: "Woodpecker",
             dependencies: [
+                "WoodpeckerCore",
                 .product(name: "FluentSQLiteDriver", package: "fluent-sqlite-driver"),
                 .product(name: "FluentKit", package: "fluent-kit"),
             ],
