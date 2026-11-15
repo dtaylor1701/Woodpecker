@@ -7,11 +7,13 @@ public actor DatabaseManager {
   private var eventLoopGroup: EventLoopGroup?
   private var threadPool: NIOThreadPool?
   private var databases: Databases?
+  private var startTask: Task<Void, any Error>?
   private var logger: Logger = Logger(label: "database.logger")
   private var migrations = Migrations()
-  private var migrator: Migrator {
+
+  private func migrator() throws -> Migrator {
     guard let databases = databases, let eventLoop = eventLoopGroup?.next() else {
-      fatalError("DatabaseManager not setup. Call `start` before using.")
+      throw DatabaseManagerError.notStarted
     }
 
     return Migrator(
@@ -21,13 +23,16 @@ public actor DatabaseManager {
       on: eventLoop)
   }
 
-  public func database() -> Database {
-    guard let eventLoop = eventLoopGroup?.next() else {
-      fatalError("DatabaseManager not setup. Call `start` before using.")
+  /// Returns a handle to the active database.
+  ///
+  /// - Throws: ``DatabaseManagerError/notStarted`` if ``start()`` has not succeeded or ``shutdown()`` was called.
+  public func database() throws -> Database {
+    guard let eventLoop = eventLoopGroup?.next(), let databases = databases else {
+      throw DatabaseManagerError.notStarted
     }
 
-    guard let database = databases?.database(logger: logger, on: eventLoop) else {
-      fatalError("Database does not exist.")
+    guard let database = databases.database(logger: logger, on: eventLoop) else {
+      throw DatabaseManagerError.databaseNotAvailable
     }
 
     return database
@@ -62,6 +67,10 @@ public actor DatabaseManager {
   /// Closes the database and stops the manager's threads, returning once they have stopped.
   /// Calling it again does nothing; calling `start` afterwards starts the manager again.
   public func shutdown() async {
+    if let inFlightStart = startTask {
+      startTask = nil
+      _ = try? await inFlightStart.value
+    }
     let (databases, threadPool, eventLoopGroup) = (databases, threadPool, eventLoopGroup)
     self.databases = nil
     self.threadPool = nil
@@ -85,25 +94,67 @@ public actor DatabaseManager {
     }
   }
 
-  /// Starts the database manager and all of its dependencies. Must be called before use.
+  /// Starts the database manager and runs pending migrations. Must be called before use.
+  ///
+  /// Concurrent calls coalesce onto the same in-flight startup task. If any migration fails,
+  /// the newly created connection pool and threads are shut down and the manager remains
+  /// unstarted so a subsequent `start()` retries cleanly.
   public func start() async throws {
+    if databases != nil { return }
+    if let existingTask = startTask {
+      try await existingTask.value
+      return
+    }
+
+    let task = Task {
+      try await self.performStart()
+    }
+    startTask = task
+    defer {
+      if startTask == task {
+        startTask = nil
+      }
+    }
+    try await task.value
+  }
+
+  private func performStart() async throws {
     guard databases == nil else { return }
-    
+
     // Priority passed explicitly to prevent thread sanitizer warning.
     // EventLoopGroup's init uses a dispatch queue with the default priority.
-    await Task(priority: .medium) {
+    let (eventLoopGroup, threadPool, databases) = await Task(priority: .medium) {
       let eventLoopGroup = MultiThreadedEventLoopGroup(numberOfThreads: 2)
-      self.eventLoopGroup = eventLoopGroup
       let threadPool = NIOThreadPool(numberOfThreads: 2)
       threadPool.start()
-      self.threadPool = threadPool
       let databases = Databases(threadPool: threadPool, on: eventLoopGroup)
-      databases.use(.sqlite(configuration), as: .sqlite)
+      databases.use(.sqlite(self.configuration), as: .sqlite)
       databases.default(to: .sqlite)
-      self.databases = databases
+      return (eventLoopGroup, threadPool, databases)
     }.value
-    try await migrator.setupIfNeeded().get()
-    try await migrator.prepareBatch().get()
+
+    let migrator = Migrator(
+      databases: databases,
+      migrations: migrations,
+      logger: logger,
+      on: eventLoopGroup.next()
+    )
+    do {
+      try await migrator.setupIfNeeded().get()
+      try await migrator.prepareBatch().get()
+    } catch {
+      await Self.shutDown(
+        databases: databases,
+        threadPool: threadPool,
+        eventLoopGroup: eventLoopGroup,
+        logger: logger
+      )
+      throw error
+    }
+
+    self.eventLoopGroup = eventLoopGroup
+    self.threadPool = threadPool
+    self.databases = databases
   }
 
   /// Add migrations to be run on the database when `start` is called.
@@ -118,12 +169,14 @@ public actor DatabaseManager {
 
   /// Revert all migrations.
   public func revert() async throws {
+    let migrator = try migrator()
     try await migrator.revertAllBatches().get()
   }
 
   /// Clear all data from the database and rebuild.
   public func reset() async throws {
     try await revert()
+    let migrator = try migrator()
     try await migrator.setupIfNeeded().get()
     try await migrator.prepareBatch().get()
   }

@@ -12,7 +12,7 @@ struct SchemaIntrospectionTests {
   }
 
   private func sql() async throws -> any SQLDatabase {
-    try #require(await databaseManager.database() as? any SQLDatabase)
+    try #require(try await databaseManager.database() as? any SQLDatabase)
   }
 
   @Test func columnNamesListsEveryColumnInOrder() async throws {
@@ -49,7 +49,7 @@ struct SchemaIntrospectionTests {
   }
 
   @Test func introspectionHandlesTableNamesThatNeedQuoting() async throws {
-    let database = await databaseManager.database()
+    let database = try await databaseManager.database()
     try await database.schema("recipe+ingredient_amount")
       .id()
       .field("recipe_id", .uuid)

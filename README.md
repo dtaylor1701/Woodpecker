@@ -20,7 +20,9 @@ These live in the Fluent-free `WoodpeckerCore` product, which also supports watc
 - `SyncedServicing`: Extends model services with synchronization capabilities (`sync`, `populate`, `clear`).
 
 ### Database Layer
-- `DatabaseManager`: Manages the lifecycle and connection to the Fluent database (defaulting to SQLite).
+- `DatabaseManager`: Manages the lifecycle and connection to the Fluent database (defaulting to SQLite) with failure-safe startup and shutdown.
+- `DatabaseManagerError`: Typed errors thrown when accessing a database before `start()` succeeds or after `shutdown()`.
+- `LazyDatabase`: Actor that opens and migrates a `DatabaseManager` lazily on first use, registers migrations once, creates intermediate parent directories, runs an optional `onOpen` hook, retries cleanly on failure, and serializes database operations with `shutdown()` in FIFO order.
 - `ModelDatabaseService`: A concrete implementation of `LocalModelServicing` that uses Fluent to persist `Storable` models.
 - `ModelRelationship`: Utilities for defining and handling relationships between database models.
 
@@ -69,11 +71,12 @@ struct User: Storable {
 ```
 
 ### 2. Initialize Database
-Setup the `DatabaseManager` with your Fluent models.
+Setup `DatabaseManager` with your Fluent migrations (or use `LazyDatabase` for on-demand initialization and serialized access).
 
 ```swift
 let dbManager = DatabaseManager()
-try await dbManager.setup(models: [UserDatabaseModel.self])
+await dbManager.add(migrations: [CreateUser()])
+try await dbManager.start()
 ```
 
 In debug builds `DatabaseManager` logs every query at `.trace`. Command-line tools, whose output is often parsed, should pass a quieter level: `DatabaseManager(configuration: config, logLevel: .warning)`.
@@ -83,7 +86,7 @@ Combine a remote API service and a local database service.
 
 ```swift
 let remoteService = UserRemoteService() // Conforms to ModelServicing
-let localService = ModelDatabaseService<User>(database: dbManager.database)
+let localService = ModelDatabaseService<User>(databaseManager: dbManager)
 
 let userService = SyncedModelService(
     remoteService: remoteService,

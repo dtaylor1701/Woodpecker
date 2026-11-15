@@ -6,7 +6,7 @@ import Woodpecker
 /// A testing utility designed to verify safe database schema evolution and catch "Schema Drift" bugs.
 /// It allows you to simulate an old version of your app by running legacy migrations,
 /// and then simulate an App Store upgrade by running current migrations on the exact same database.
-public struct UpgradeTester {
+public struct UpgradeTester: Sendable {
     public let databaseURL: URL
     
     /// Initializes a new UpgradeTester with an isolated temporary SQLite file.
@@ -24,9 +24,14 @@ public struct UpgradeTester {
         await dbManager.add(migrations: migrations)
         try await dbManager.start()
         
-        let db = await dbManager.database()
-        try await seedData(db)
-        await dbManager.shutdown()
+        do {
+            let db = try await dbManager.database()
+            try await seedData(db)
+            await dbManager.shutdown()
+        } catch {
+            await dbManager.shutdown()
+            throw error
+        }
     }
     
     /// Simulates the user downloading the update and upgrading their local database.

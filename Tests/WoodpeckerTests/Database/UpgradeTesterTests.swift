@@ -51,7 +51,7 @@ final class UpgradeTesterTests: XCTestCase {
         
         // 2. Upgrade to V2
         let currentDbManager = try await tester.upgrade(to: [V1Migration(), V2Migration()])
-        let db = await currentDbManager.database()
+        let db = try await currentDbManager.database()
         
         // 3. Verify data persisted and schema upgraded
         if let sql = db as? SQLDatabase {

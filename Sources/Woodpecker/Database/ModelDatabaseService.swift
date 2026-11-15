@@ -5,9 +5,12 @@ public actor ModelDatabaseService<Model: Storable>: ModelServicing, Sendable
 where Model.StorageModel: DatabaseModel, Model.StorageModel.AppModel == Model {
   public let databaseManager: DatabaseManager
 
+  /// Returns a handle to the active database from ``databaseManager``.
+  ///
+  /// - Throws: ``DatabaseManagerError`` if ``DatabaseManager/start()`` has not succeeded or ``DatabaseManager/shutdown()`` was called.
   public var database: Database {
-    get async {
-      await databaseManager.database()
+    get async throws {
+      try await databaseManager.database()
     }
   }
 

@@ -12,11 +12,11 @@ struct IdempotentSchemaTests {
   }
 
   private var database: any Database {
-    get async { await databaseManager.database() }
+    get async throws { try await databaseManager.database() }
   }
 
   private func columnInfo(_ column: String, in table: String) async throws -> SQLRow? {
-    let sql = try #require(await database as? any SQLDatabase)
+    let sql = try #require(try await database as? any SQLDatabase)
     return try await sql.raw("SELECT * FROM pragma_table_info(\(bind: table))").all()
       .first { (try? $0.decode(column: "name", as: String.self)) == column }
   }
@@ -25,7 +25,7 @@ struct IdempotentSchemaTests {
     let added = try await database.addFieldIfMissing("nickname", .string, to: TestModel.schema)
 
     #expect(added)
-    let sql = try #require(await database as? any SQLDatabase)
+    let sql = try #require(try await database as? any SQLDatabase)
     #expect(try await sql.hasColumn("nickname", in: TestModel.schema))
   }
 
@@ -47,7 +47,7 @@ struct IdempotentSchemaTests {
 
     #expect(first)
     #expect(second == false)
-    let sql = try #require(await database as? any SQLDatabase)
+    let sql = try #require(try await database as? any SQLDatabase)
     #expect(try await sql.columnNames(in: TestModel.schema) == ["id", "name", "recipe_id"])
   }
 

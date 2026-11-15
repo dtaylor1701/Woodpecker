@@ -17,7 +17,7 @@ struct DatabaseManagerShutdownTests {
         let manager = DatabaseManager(configuration: .memory, logLevel: .warning)
         await manager.add(migration: TestModelMigration())
         try await manager.start()
-        try await TestModel(name: "test").save(on: manager.database())
+        try await TestModel(name: "test").save(on: try await manager.database())
         holder.manager = manager
 
         let unblock = DispatchSemaphore(value: 0)
@@ -46,9 +46,47 @@ struct DatabaseManagerShutdownTests {
         let manager = DatabaseManager(configuration: .memory, logLevel: .warning)
         await manager.add(migration: TestModelMigration())
         try await manager.start()
-        try await TestModel(name: "test").save(on: manager.database())
+        try await TestModel(name: "test").save(on: try await manager.database())
 
         await manager.shutdown()
+        await manager.shutdown()
+    }
+
+    @Test func databaseRevertAndResetThrowNotStartedBeforeStartAndAfterShutdown() async throws {
+        let manager = DatabaseManager(configuration: .memory, logLevel: .warning)
+        await manager.add(migration: TestModelMigration())
+
+        await #expect(throws: DatabaseManagerError.notStarted) {
+            _ = try await manager.database()
+        }
+        await #expect(throws: DatabaseManagerError.notStarted) {
+            try await manager.revert()
+        }
+        await #expect(throws: DatabaseManagerError.notStarted) {
+            try await manager.reset()
+        }
+
+        try await manager.start()
+        try await TestModel(name: "test").save(on: try await manager.database())
+
+        await manager.shutdown()
+
+        await #expect(throws: DatabaseManagerError.notStarted) {
+            _ = try await manager.database()
+        }
+        await #expect(throws: DatabaseManagerError.notStarted) {
+            try await manager.revert()
+        }
+        await #expect(throws: DatabaseManagerError.notStarted) {
+            try await manager.reset()
+        }
+
+        // Can start again after shutdown
+        try await manager.start()
+        try await TestModel(name: "restarted").save(on: try await manager.database())
+        #expect(try await TestModel.query(on: try await manager.database()).all().map(\.name) == ["test", "restarted"])
+        #expect(DatabaseManagerError.notStarted.errorDescription != nil)
+        #expect(DatabaseManagerError.databaseNotAvailable.errorDescription != nil)
         await manager.shutdown()
     }
 
@@ -59,7 +97,7 @@ struct DatabaseManagerShutdownTests {
                     let manager = DatabaseManager(configuration: .memory, logLevel: .warning)
                     await manager.add(migration: TestModelMigration())
                     try await manager.start()
-                    try await TestModel(name: "test").save(on: manager.database())
+                    try await TestModel(name: "test").save(on: try await manager.database())
                     // The task holds the last reference, so the manager deinitializes on a cooperative thread.
                 }
             }

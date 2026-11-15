@@ -17,8 +17,8 @@ final class SyncedModelService_ModelDatabaseServiceTests {
     >
 
   var database: Database {
-    get async {
-      await databaseManager.database()
+    get async throws {
+      try await databaseManager.database()
     }
   }
 

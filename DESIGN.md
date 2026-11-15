@@ -40,7 +40,8 @@ Woodpecker follows a layered architecture that enforces a clean separation of co
 All domain models must conform to the `Storable` protocol. This protocol requires an associated `StorageModel` and a `StorableID`. The `StorableID` acts as a type-safe wrapper for identifiers, tracking whether a model is already "stored" in the database.
 
 ### Database Architecture
-- **DatabaseManager**: A central actor responsible for initializing the SQLite connection, managing migrations, and providing access to the Fluent `Database` instance.
+- **DatabaseManager**: A central actor responsible for initializing the SQLite connection, running migrations atomically, and providing failure-safe access to the Fluent `Database` instance (throwing `DatabaseManagerError` when unstarted or shut down).
+- **LazyDatabase**: An actor wrapper around `DatabaseManager` that opens and migrates the database lazily on first use, registers migrations at most once, creates parent directories, runs an optional `onOpen` hook, and serializes operations with `shutdown()` in FIFO order.
 - **ModelDatabaseService**: A generic persistence engine that handles CRUD operations. It uses Fluent's transaction API to ensure that model updates and their associated relationships are committed atomically.
 - **Relationships**: Handled via `ModelRelationship` and extensions on Fluent's `QueryBuilder`, allowing for seamless loading of nested dependencies during fetching.
 
