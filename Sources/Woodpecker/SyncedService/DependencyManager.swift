@@ -1,24 +1,25 @@
 import Foundation
 
-public enum DependencyManagerError: Error {
-  case graphForServiceNotFound
-}
-
+/// Coordinates dependency graphs across registered ``SyncedServicing`` instances and resolves
+/// their deterministic synchronization order.
 public actor DependencyManager<SyncContext> {
+  /// A synchronization-capable service parameterized by `SyncContext`.
   public typealias Service = any SyncedServicing<SyncContext>
 
   private var graphs: [DependencyGraph<SyncContext>] = []
   private var graphForServiceID: [UUID: DependencyGraph<SyncContext>] = [:]
 
+  /// Creates an empty dependency manager.
   public init() {}
 
+  /// Registers `service` along with the `dependencies` that must be populated before it.
   public func add(_ service: Service, dependencies: [Service] = []) {
     var graph = graphForServiceID[service.serviceID] ?? DependencyGraph<SyncContext>()
     graph.add(service, with: dependencies)
 
     // Check if this graph now overlaps with any OTHER existing graphs.
     // If it was already in a graph, we need to remove it from the old one and merge.
-    if let existingGraph = graphForServiceID[service.serviceID] {
+    if graphForServiceID[service.serviceID] != nil {
       // It's already in a graph. Update that graph in place.
       // But what if it now depends on something in another graph?
       // Let's just find ALL graphs that contain any of the IDs in our new graph.
@@ -51,11 +52,12 @@ public actor DependencyManager<SyncContext> {
     }
   }
 
+  /// Returns the connected component containing `service` in deterministic dependency order.
   public func dependencySortedServices(forService service: Service) throws -> [Service] {
     guard let graph = graphForServiceID[service.serviceID] else {
       throw DependencyManagerError.graphForServiceNotFound
     }
 
-    return graph.dependencySortedServices()
+    return try graph.dependencySortedServices()
   }
 }

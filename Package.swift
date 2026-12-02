@@ -25,9 +25,9 @@ let package = Package(
             targets: ["WoodpeckerTesting"])
     ],
     dependencies: [
+        .package(path: "../Weaver"),
         .package(url: "https://github.com/vapor/fluent-sqlite-driver.git", from: "4.0.0"),
         .package(url: "https://github.com/vapor/fluent-kit.git", from: "1.56.0"),
-
     ],
     targets: [
         // Targets are the basic building blocks of a package, defining a module or a test suite.
@@ -40,6 +40,7 @@ let package = Package(
             name: "Woodpecker",
             dependencies: [
                 "WoodpeckerCore",
+                .product(name: "Weaver", package: "Weaver"),
                 .product(name: "FluentSQLiteDriver", package: "fluent-sqlite-driver"),
                 .product(name: "FluentKit", package: "fluent-kit"),
             ],

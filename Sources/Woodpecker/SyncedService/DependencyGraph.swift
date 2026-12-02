@@ -1,9 +1,12 @@
 import Foundation
+import Weaver
 
-public struct DependencyGraph<SyncContext> {
+/// A directed dependency graph over ``SyncedServicing`` instances that resolves a deterministic
+/// synchronization order with ``Weaver/TopologicalOrdering``.
+public struct DependencyGraph<SyncContext>: Sendable {
   typealias Service = any SyncedServicing<SyncContext>
 
-  struct Node {
+  private struct Node: Sendable {
     let service: Service
     var dependencyIDs: Set<UUID> = []
 
@@ -47,44 +50,17 @@ public struct DependencyGraph<SyncContext> {
     return newGraph
   }
 
-  func dependencySortedServices() -> [Service] {
-    topologicalSort().map { nodeForServiceID[$0]!.service }
-  }
+  func dependencySortedServices() throws -> [Service] {
+    let ordering = TopologicalOrdering(
+      nodeForServiceID.keys,
+      parents: { Array(nodeForServiceID[$0]?.dependencyIDs ?? []) },
+      by: { $0.uuidString < $1.uuidString }
+    )
 
-  // MARK: - Implementations
-
-  private func topologicalSort() -> [UUID] {
-    var stack: [UUID] = []
-    var visited: Set<UUID> = []
-    var visiting: Set<UUID> = []
-
-    for serviceID in nodeForServiceID.keys {
-      depthFirstSearch(serviceID, visited: &visited, visiting: &visiting, stack: &stack)
+    if !ordering.unsortable.isEmpty {
+      throw DependencyManagerError.circularDependency(serviceIDs: ordering.unsortable)
     }
 
-    return stack
-  }
-
-  private func depthFirstSearch(_ serviceID: UUID, visited: inout Set<UUID>, visiting: inout Set<UUID>, stack: inout [UUID])
-  {
-    if visiting.contains(serviceID) {
-      // Circular dependency!
-      return
-    }
-    if visited.contains(serviceID) {
-      return
-    }
-
-    visiting.insert(serviceID)
-
-    if let node = nodeForServiceID[serviceID] {
-      for dependencyID in node.dependencyIDs {
-        depthFirstSearch(dependencyID, visited: &visited, visiting: &visiting, stack: &stack)
-      }
-    }
-
-    visiting.remove(serviceID)
-    visited.insert(serviceID)
-    stack.append(serviceID)
+    return ordering.order.compactMap { nodeForServiceID[$0]?.service }
   }
 }
