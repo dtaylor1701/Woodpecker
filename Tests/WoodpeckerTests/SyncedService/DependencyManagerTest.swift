@@ -189,6 +189,192 @@ final class DependencyManagerTest {
     }
   }
 
+  @Test func newServiceDependingOnMultipleDisjointGraphsMergesAllGraphs() async throws {
+    let manager = DependencyManager<TestAsyncContext>()
+    let leaf = TestService(serviceID: StorableID.fixed(1).value)
+    let branch2 = TestService(serviceID: StorableID.fixed(2).value)
+    let branch1 = TestService(serviceID: StorableID.fixed(3).value)
+    let dep2 = TestService(serviceID: StorableID.fixed(4).value)
+    let dep1 = TestService(serviceID: StorableID.fixed(5).value)
+
+    await manager.add(branch1, dependencies: [dep1])
+    await manager.add(branch2, dependencies: [dep2])
+    await manager.add(leaf, dependencies: [branch1, branch2])
+
+    // Topological order: dep2(4) -> branch2(2) -> dep1(5) -> branch1(3) -> leaf(1)
+    let expectedIDs = [
+      dep2.serviceID,
+      branch2.serviceID,
+      dep1.serviceID,
+      branch1.serviceID,
+      leaf.serviceID,
+    ]
+    for service in [leaf, branch1, dep1, branch2, dep2] {
+      let resolvedIDs = try await manager.dependencySortedServices(forService: service).map(\.serviceID)
+      #expect(resolvedIDs == expectedIDs)
+    }
+  }
+
+  @Test func newServiceDependingOnThreeDisjointGraphsMergesAllGraphs() async throws {
+    let manager = DependencyManager<TestAsyncContext>()
+    let bridge = TestService(serviceID: StorableID.fixed(1).value)
+    let branch3 = TestService(serviceID: StorableID.fixed(2).value)
+    let branch2 = TestService(serviceID: StorableID.fixed(3).value)
+    let branch1 = TestService(serviceID: StorableID.fixed(4).value)
+    let dep3 = TestService(serviceID: StorableID.fixed(5).value)
+    let dep2 = TestService(serviceID: StorableID.fixed(6).value)
+    let dep1 = TestService(serviceID: StorableID.fixed(7).value)
+
+    await manager.add(branch1, dependencies: [dep1])
+    await manager.add(branch2, dependencies: [dep2])
+    await manager.add(branch3, dependencies: [dep3])
+    await manager.add(bridge, dependencies: [branch1, branch2, branch3])
+
+    let expectedIDs = [
+      dep3.serviceID,
+      branch3.serviceID,
+      dep2.serviceID,
+      branch2.serviceID,
+      dep1.serviceID,
+      branch1.serviceID,
+      bridge.serviceID,
+    ]
+    for service in [bridge, branch1, dep1, branch2, dep2, branch3, dep3] {
+      let resolvedIDs = try await manager.dependencySortedServices(forService: service).map(\.serviceID)
+      #expect(resolvedIDs == expectedIDs)
+    }
+  }
+
+  @Test func cycleClosedAcrossNewlyMergedDisjointGraphsThrowsCircularDependency() async {
+    let manager = DependencyManager<TestAsyncContext>()
+    let bridge = TestService(serviceID: StorableID.fixed(1).value)
+    let branch2 = TestService(serviceID: StorableID.fixed(2).value)
+    let branch1 = TestService(serviceID: StorableID.fixed(3).value)
+    let dep2 = TestService(serviceID: StorableID.fixed(4).value)
+    let dep1 = TestService(serviceID: StorableID.fixed(5).value)
+    let unrelatedLeaf = TestService(serviceID: StorableID.fixed(6).value)
+    let unrelatedRoot = TestService(serviceID: StorableID.fixed(7).value)
+
+    await manager.add(branch1, dependencies: [dep1])
+    await manager.add(branch2, dependencies: [dep2])
+    await manager.add(unrelatedLeaf, dependencies: [unrelatedRoot])
+    await manager.add(bridge, dependencies: [branch1, branch2])
+    await manager.add(dep2, dependencies: [bridge])
+
+    let expectedCycle: Set<UUID> = [bridge.serviceID, branch2.serviceID, dep2.serviceID]
+    for service in [bridge, branch1, dep1, branch2, dep2] {
+      await #expect(throws: DependencyManagerError.circularDependency(serviceIDs: expectedCycle)) {
+        _ = try await manager.dependencySortedServices(forService: service)
+      }
+    }
+
+    let unrelatedIDs = try? await manager.dependencySortedServices(forService: unrelatedLeaf).map(\.serviceID)
+    #expect(unrelatedIDs == [unrelatedRoot.serviceID, unrelatedLeaf.serviceID])
+  }
+
+  @Test func newServiceBridgingDisjointGraphsWithSelfLoopThrowsCircularDependency() async {
+    let manager = DependencyManager<TestAsyncContext>()
+    let selfLoop = TestService(serviceID: StorableID.fixed(2).value)
+    let dep2 = TestService(serviceID: StorableID.fixed(3).value)
+    let dep1 = TestService(serviceID: StorableID.fixed(4).value)
+
+    await manager.add(dep1)
+    await manager.add(dep2)
+    await manager.add(selfLoop, dependencies: [dep1, dep2, selfLoop])
+
+    for service in [selfLoop, dep1, dep2] {
+      await #expect(
+        throws: DependencyManagerError.circularDependency(serviceIDs: [selfLoop.serviceID])
+      ) {
+        _ = try await manager.dependencySortedServices(forService: service)
+      }
+    }
+  }
+
+  @Test func bridgingUpstreamRootsUpdatesDownstreamSiblingsInDisjointGraphs() async throws {
+    let manager = DependencyManager<TestAsyncContext>()
+    let child1 = TestService(serviceID: StorableID.fixed(1).value)
+    let child2 = TestService(serviceID: StorableID.fixed(2).value)
+    let bridge = TestService(serviceID: StorableID.fixed(3).value)
+    let root1 = TestService(serviceID: StorableID.fixed(4).value)
+    let root2 = TestService(serviceID: StorableID.fixed(5).value)
+
+    await manager.add(child1, dependencies: [root1])
+    await manager.add(child2, dependencies: [root2])
+    await manager.add(bridge, dependencies: [root1, root2])
+
+    let expectedIDs = [
+      root1.serviceID,
+      child1.serviceID,
+      root2.serviceID,
+      child2.serviceID,
+      bridge.serviceID,
+    ]
+    for service in [child1, child2, bridge, root1, root2] {
+      let resolvedIDs = try await manager.dependencySortedServices(forService: service).map(\.serviceID)
+      #expect(resolvedIDs == expectedIDs)
+    }
+  }
+
+  @Test func reRegisteringExistingServiceAcrossMultipleGraphsAndEmptyDependencies() async throws {
+    let manager = DependencyManager<TestAsyncContext>()
+    let a = TestService(serviceID: StorableID.fixed(1).value)
+    let c = TestService(serviceID: StorableID.fixed(2).value)
+    let e = TestService(serviceID: StorableID.fixed(3).value)
+    let f = TestService(serviceID: StorableID.fixed(4).value)
+    let d = TestService(serviceID: StorableID.fixed(5).value)
+    let b = TestService(serviceID: StorableID.fixed(6).value)
+    let g = TestService(serviceID: StorableID.fixed(7).value)
+    let h = TestService(serviceID: StorableID.fixed(8).value)
+
+    await manager.add(a, dependencies: [b])
+    await manager.add(c, dependencies: [d])
+    await manager.add(e, dependencies: [f])
+    await manager.add(g, dependencies: [h])
+
+    // Re-register existing `a` to bridge 3 disjoint graphs, then re-register with empty dependencies.
+    await manager.add(a, dependencies: [c, e])
+    await manager.add(a, dependencies: [])
+    // Chain another merge into the 4th graph.
+    await manager.add(c, dependencies: [g])
+
+    let expectedIDs = [
+      f.serviceID,
+      e.serviceID,
+      d.serviceID,
+      b.serviceID,
+      h.serviceID,
+      g.serviceID,
+      c.serviceID,
+      a.serviceID,
+    ]
+    for service in [a, b, c, d, e, f, g, h] {
+      let resolvedIDs = try await manager.dependencySortedServices(forService: service).map(\.serviceID)
+      #expect(resolvedIDs == expectedIDs)
+    }
+  }
+
+  @Test func duplicateAndSameGraphDependenciesDoNotLeakUnrelatedGraphs() async throws {
+    let manager = DependencyManager<TestAsyncContext>()
+    let leaf = TestService(serviceID: StorableID.fixed(1).value)
+    let branch = TestService(serviceID: StorableID.fixed(2).value)
+    let dep = TestService(serviceID: StorableID.fixed(3).value)
+    let unrelated = TestService(serviceID: StorableID.fixed(4).value)
+
+    await manager.add(branch, dependencies: [dep])
+    await manager.add(unrelated)
+    await manager.add(leaf, dependencies: [branch, dep, branch])
+
+    let expectedIDs = [dep.serviceID, branch.serviceID, leaf.serviceID]
+    for service in [leaf, branch, dep] {
+      let resolvedIDs = try await manager.dependencySortedServices(forService: service).map(\.serviceID)
+      #expect(resolvedIDs == expectedIDs)
+    }
+
+    let unrelatedIDs = try await manager.dependencySortedServices(forService: unrelated).map(\.serviceID)
+    #expect(unrelatedIDs == [unrelated.serviceID])
+  }
+
   @Test func circularComponentDoesNotBlockDisjointAcyclicComponent() async throws {
     let manager = DependencyManager<TestAsyncContext>()
     let root = TestService(serviceID: StorableID.fixed(1).value)
